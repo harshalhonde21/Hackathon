@@ -1,0 +1,186 @@
+// SpareNear: local spare-parts finder for Nagpur industrial clusters.
+// Prisma ORM 7: the connection URL lives in prisma.config.ts, and the client
+// talks to Postgres through the @prisma/adapter-pg driver adapter.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  // Emit ".js" import paths so the compiled build (npm run build) runs on plain Node.
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BusinessType {
+  FACTORY
+  DEALER
+  REPAIR_SHOP
+}
+
+enum PartCategory {
+  BEARING
+  V_BELT
+  PROX_SENSOR
+  SOLENOID_VALVE
+  OIL_SEAL
+  CONTACTOR
+  OTHER
+}
+
+enum StockCondition {
+  NEW
+  USED
+  REFURBISHED
+}
+
+enum Urgency {
+  CRITICAL
+  HIGH
+  NORMAL
+}
+
+enum RequestStatus {
+  OPEN
+  FULFILLED
+  CANCELLED
+}
+
+enum ResponseStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+}
+
+model Business {
+  id              String       @id @default(cuid())
+  name            String
+  type            BusinessType
+  area            String
+  address         String
+  lat             Float
+  lng             Float
+  phone           String
+  contactName     String
+  verified        Boolean      @default(false)
+  // Share of urgent requests this business answered (0..1).
+  responseRate    Float        @default(0.8)
+  avgResponseMins Int          @default(30)
+  createdAt       DateTime     @default(now())
+
+  inventory Inventory[]
+  requests  Request[]       @relation("Requester")
+  responses Response[]
+  targets   RequestTarget[]
+}
+
+model Part {
+  id             String       @id @default(cuid())
+  category       PartCategory
+  brand          String
+  partNumber     String
+  // Upper-case, alphanumerics only: used for exact catalogue lookups.
+  partNumberNorm String
+  name           String
+  // Parts with the same equivKey are drop-in equivalents across brands,
+  // e.g. SKF 6205-2RS1 = FAG 6205-2RSR = NTN 6205LLU -> BRG-6205-SEALED.
+  equivKey       String
+  // Wider family: same size, different variant (e.g. sealed vs shielded).
+  familyKey      String
+  specs          Json         @default("{}")
+  createdAt      DateTime     @default(now())
+
+  inventory Inventory[]
+
+  @@unique([brand, partNumberNorm])
+  @@index([equivKey])
+  @@index([familyKey])
+}
+
+model Inventory {
+  id          String         @id @default(cuid())
+  businessId  String
+  partId      String
+  qty         Int
+  condition   StockCondition @default(NEW)
+  price       Float?
+  isSurplus   Boolean        @default(false)
+  binLocation String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  part     Part     @relation(fields: [partId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, partId, condition])
+  @@index([partId])
+}
+
+model Request {
+  id                  String        @id @default(cuid())
+  requesterId         String
+  rawQuery            String
+  // Structured interpretation of the query (category, specs, keys).
+  parsed              Json
+  partLabel           String
+  category            PartCategory
+  equivKey            String?
+  familyKey           String?
+  qtyNeeded           Int           @default(1)
+  urgency             Urgency       @default(HIGH)
+  radiusKm            Float         @default(25)
+  downtimeCostPerHour Int           @default(25000)
+  note                String?
+  status              RequestStatus @default(OPEN)
+  acceptedResponseId  String?
+  createdAt           DateTime      @default(now())
+  // When a shop was chosen.
+  fulfilledAt         DateTime?
+  // Delivery: the chosen shop sent the part, then the factory received it.
+  dispatchedAt        DateTime?
+  receivedAt          DateTime?
+
+  requester Business        @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  responses Response[]
+  targets   RequestTarget[]
+
+  @@index([status])
+}
+
+// Every supplier an urgent request was broadcast to.
+model RequestTarget {
+  requestId      String
+  businessId     String
+  // True when the supplier already lists a matching part in its stock.
+  hasListedStock Boolean   @default(false)
+  distanceKm     Float
+  seenAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  request  Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, businessId])
+  @@index([businessId])
+}
+
+model Response {
+  id          String         @id @default(cuid())
+  requestId   String
+  supplierId  String
+  qty         Int
+  price       Float?
+  etaMinutes  Int
+  condition   StockCondition @default(NEW)
+  partOffered String?
+  note        String?
+  status      ResponseStatus @default(OFFERED)
+  createdAt   DateTime       @default(now())
+
+  request  Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  supplier Business @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, supplierId])
+}

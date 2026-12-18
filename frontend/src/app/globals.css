@@ -1,0 +1,42 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  color-scheme: light;
+  --background: #f6f5f2;
+  --foreground: #1c1917;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  /* "Orange City" accent */
+  --color-brand-50: #fff6ed;
+  --color-brand-100: #ffead3;
+  --color-brand-200: #ffd1a6;
+  --color-brand-500: #f97316;
+  --color-brand-600: #ea580c;
+  --color-brand-700: #c2410c;
+  --color-brand-800: #9a3412;
+  /* Chart slots (validated default palette, light surface) */
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.leaflet-container {
+  font: inherit;
+  border-radius: 0.75rem;
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(234 88 12 / 0.5); }
+  100% { box-shadow: 0 0 0 12px rgb(234 88 12 / 0); }
+}
+.pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }

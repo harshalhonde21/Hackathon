@@ -1,0 +1,17 @@
+# Secrets: never share. Each environment makes its own from the .example files.
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Installed and built files: recreated by npm ci / npm run build
+node_modules/
+.next/
+dist/
+backend/src/generated/
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs and OS files
+*.log
+.DS_Store
