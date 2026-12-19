@@ -105,17 +105,25 @@ async function understandUncached(query: string): Promise<Understanding> {
     return fromFields(q, rules.fields, "rules", rules.confidence);
   }
 
+  // "25mm shaft wala bearing": the rules turn a shaft size into the exact bearing sizes.
+  const bySize = boreOnlyBearing(q, rules.fields);
+
   if (aiEnabled()) {
     const ai = await aiParseQuery(q);
     if (ai) {
       const u = fromFields(q, ai.fields, "ai", ai.confidence, ai.interpretation);
+      // Only a shaft size was typed: show every bearing that fits it, not one size the AI guessed.
+      const guessedNumber = !!bySize && u.category === "BEARING" && !!ai.fields.bearingBase && !q.includes(ai.fields.bearingBase);
+      if (ai.confidence >= 0.5 && (u.equivKey || u.familyKey) && !guessedNumber) return u;
+      // The AI only knew the kind of part ("a bearing"): a size the rules found is more useful.
+      const aiBySize = bySize ?? boreOnlyBearing(q, ai.fields);
+      if (aiBySize) return aiBySize;
       // A vague guess ("unclear request") is worse than an honest "not found".
-      if (ai.confidence >= 0.5 && (u.equivKey || u.familyKey || u.category !== "OTHER")) return u;
+      if (ai.confidence >= 0.5 && u.category !== "OTHER") return u;
     }
   }
 
   if (ruleKeys.equivKey || ruleKeys.familyKey) return fromFields(q, rules.fields, "rules", rules.confidence);
-  const bySize = boreOnlyBearing(q, rules.fields);
   if (bySize) return bySize;
   return { ...fromFields(q, rules.fields, "text", rules.confidence), source: "text" };
 }
